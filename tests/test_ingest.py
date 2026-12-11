@@ -1,6 +1,9 @@
 import os
+import subprocess
 
-from jev_reviewer.ingest import discover
+import pytest
+
+from jev_reviewer.ingest import changed_files, discover
 
 
 def _write(path: str, content: str) -> None:
@@ -46,3 +49,32 @@ def test_discover_respects_include_and_exclude(tmp_path):
 
     files, _ = discover(root, exclude=["a.py"])
     assert {f.rel_path for f in files} == {"b.js"}
+
+
+def _git(root, *args):
+    subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+
+def test_changed_files_since_ref(tmp_path):
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "config", "user.email", "t@t")
+    _git(tmp_path, "config", "user.name", "t")
+    (tmp_path / "old.py").write_text("x = 1\n")
+    (tmp_path / "gone.py").write_text("y = 1\n")
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-qm", "base")
+    (tmp_path / "old.py").write_text("x = 2\n")
+    (tmp_path / "gone.py").unlink()
+    (tmp_path / "new.py").write_text("z = 1\n")
+
+    changed = changed_files(str(tmp_path), "HEAD")
+    files, _ = discover(str(tmp_path), only=changed)
+
+    assert changed == {"old.py", "new.py"}
+    assert [f.rel_path for f in files] == ["new.py", "old.py"]
+
+
+def test_changed_files_bad_ref(tmp_path):
+    _git(tmp_path, "init", "-q")
+    with pytest.raises(ValueError):
+        changed_files(str(tmp_path), "nope")

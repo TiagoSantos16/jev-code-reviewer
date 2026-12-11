@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import subprocess
 from fnmatch import fnmatch
 
 import pathspec
@@ -87,11 +88,25 @@ def _matches(rel_path: str, patterns: list[str]) -> bool:
     return any(fnmatch(rel_path, pattern) for pattern in patterns)
 
 
+def _git_lines(root: str, *args: str) -> set[str]:
+    result = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise ValueError(result.stderr.strip() or f"git {args[0]} failed")
+    return {line.strip() for line in result.stdout.splitlines() if line.strip()}
+
+
+def changed_files(root: str, ref: str) -> set[str]:
+    """Paths under root that differ from a git ref, including uncommitted and new files."""
+    changed = _git_lines(root, "diff", "--name-only", "--relative", "--diff-filter=d", ref)
+    return changed | _git_lines(root, "ls-files", "--others", "--exclude-standard")
+
+
 def discover(
     root: str,
     extensions: set[str] | None = None,
     include: list[str] | None = None,
     exclude: list[str] | None = None,
+    only: set[str] | None = None,
 ) -> tuple[list[FileInfo], list[str]]:
     """Return (files, skipped) for the given root directory."""
     extensions = extensions or EXTENSIONS
@@ -109,6 +124,8 @@ def discover(
             rel_path = os.path.relpath(absolute, root).replace(os.sep, "/")
             ext = os.path.splitext(filename)[1].lower()
 
+            if only is not None and rel_path not in only:
+                continue
             if spec.match_file(rel_path):
                 continue
             if include and not _matches(rel_path, include):

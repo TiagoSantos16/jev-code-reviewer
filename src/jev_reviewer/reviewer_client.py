@@ -1,4 +1,4 @@
-"""Deep-review client: a cheap coder model (Qwen) over the OpenRouter chat API."""
+"""Deep-review client: a cheap coder model over any OpenAI-compatible chat API."""
 
 from __future__ import annotations
 
@@ -12,7 +12,9 @@ from .prompts import CATEGORY_DEFINITIONS, QWEN_SYSTEM_PROMPT
 
 
 def build_client(settings: Settings) -> AsyncOpenAI:
-    return AsyncOpenAI(api_key=settings.api_key, base_url=settings.openrouter_base_url)
+    # Local servers ignore the key, but the client refuses an empty one
+    key = "local" if settings.local_reviewer else settings.api_key
+    return AsyncOpenAI(api_key=key, base_url=settings.reviewer_url)
 
 
 def _user_message(verdict: JevVerdict) -> str:

@@ -129,3 +129,20 @@ def compile_jev_questions() -> dict[str, Any]:
 
 
 CATEGORY_KEYS = ("security", "performance", "robustness", "architecture")
+
+
+LOCAL_FILTER_PROMPT = (
+    "You screen code before a deeper review. Read the code, then answer every question "
+    "with true or false in JSON. Flag tangible risks only, never style."
+)
+
+
+def describe_questions() -> str:
+    """Jev's questions as plain text, for a chat model standing in as the filter."""
+    lines = []
+    for name, question in compile_jev_questions().items():
+        criteria = question["criteria"]["true"]
+        if isinstance(criteria, list):
+            criteria = " ".join(criteria)
+        lines.append(f"- {name}: {question['instructions']} True when: {criteria}")
+    return "\n".join(lines)

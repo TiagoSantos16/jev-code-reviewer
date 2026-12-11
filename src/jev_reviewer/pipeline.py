@@ -20,7 +20,9 @@ logger = logging.getLogger("jev_reviewer.pipeline")
 
 async def _classify_all(chunks: list[Chunk], settings: Settings) -> list[JevVerdict]:
     semaphore = asyncio.Semaphore(settings.max_concurrency)
-    async with httpx.AsyncClient(timeout=120.0) as client:
+    # Local servers queue requests, so give them longer
+    timeout = 600.0 if settings.local_jev else 120.0
+    async with httpx.AsyncClient(timeout=timeout) as client:
 
         async def worker(chunk: Chunk) -> JevVerdict:
             async with semaphore:
@@ -35,9 +37,10 @@ async def filter_pass(
     extensions: set[str] | None = None,
     include: list[str] | None = None,
     exclude: list[str] | None = None,
+    only: set[str] | None = None,
 ) -> ScanReport:
     started = time.perf_counter()
-    files, skipped = discover(root, extensions, include, exclude)
+    files, skipped = discover(root, extensions, include, exclude, only)
     chunks: list[Chunk] = []
     for file in files:
         chunks.extend(chunk_file(file, settings.chunk_chars))
@@ -101,8 +104,9 @@ async def run(
     include: list[str] | None = None,
     exclude: list[str] | None = None,
     review: bool = True,
+    only: set[str] | None = None,
 ) -> ScanReport:
-    report = await filter_pass(settings, root, extensions, include, exclude)
+    report = await filter_pass(settings, root, extensions, include, exclude, only)
     if review:
         await review_pass(report, settings)
     return report

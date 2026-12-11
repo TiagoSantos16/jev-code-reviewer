@@ -87,23 +87,53 @@ for flagged files that had findings or considerations (clean chunks are omitted)
 Jev finishes first and prints its timing, then the review pass runs. Everything
 lands in `jev-review/review_report_<date>_<time>.md`.
 
+## Run it offline
+
+Both passes can run on your machine through [Ollama](https://ollama.com), with
+no key and no bill. Jev itself is cloud only, so offline the filter is
+`qwen2.5-coder:3b`, asked the same questions Jev gets, and the review pass uses
+`qwen2.5-coder:7b`. The small model is fast enough to read every file, and the
+bigger one only sees what it flags.
+
+Install Ollama, then:
+
+```bash
+pip install git+https://github.com/TiagoSantos16/jev-code-reviewer.git
+jev-review . --local
+```
+
+That's it. The first run pulls both models into Ollama (about 7 GB), so give it
+a few minutes. On my 16 GB laptop with a 6 GB GPU, eight small files took about
+four minutes end to end. Without a GPU, Ollama runs on the CPU, just slower.
+
+`--local-jev` runs only the filter locally and still sends flagged chunks to
+OpenRouter. That keeps the review quality of a bigger model while the filter,
+which reads every file, costs nothing.
+
+Different ports or models? Set `JEV_DECISIONS_URL`, `JEV_MODEL`, `REVIEWER_URL`
+or `REVIEWER_MODEL`. Any OpenAI-compatible server works for both passes
+(llama.cpp, LM Studio, vLLM).
+
 ## Flags
 
 | Flag | Default | What it does |
 | --- | --- | --- |
 | `PATH` | `.` | Directory to scan |
 | `--filter-only` | off | Runs the Jev filter only and skips the review pass and its cost. |
-| `--reviewer-model` | `qwen/qwen-2.5-coder-32b-instruct` | Swap in any OpenRouter chat model for the review pass |
-| `--jev-model` | `typesafe/jev-1.13` | Jev version. Use `typesafe/jev-latest` to track the newest release. |
+| `--reviewer-model` | `qwen/qwen-2.5-coder-32b-instruct` (`qwen2.5-coder:7b` offline) | Swap in any OpenRouter chat model for the review pass |
+| `--local` | off | Run both passes through Ollama, no key needed |
+| `--local-jev` | off | Run only the Jev filter locally |
+| `--jev-model` | `typesafe/jev-1.13` (`qwen2.5-coder:3b` offline) | Jev version. Use `typesafe/jev-latest` to track the newest release. |
+| `--since` | none | Only scan files changed since a git ref, including uncommitted and new files |
 | `--ext` | built-in allowlist | Comma-separated extensions to scan |
 | `--include` / `--exclude` | none | Globs to include or exclude (repeatable) |
 | `--jev-threshold` | `0.5` | Flag a file when Jev's probability is at or above this |
 | `--max-concurrency` | `8` | How many API calls run at once |
-| `--chunk-chars` | `32000` | Max characters per chunk sent to Jev (sized for its 32k-token context) |
+| `--chunk-chars` | `32000` (`8000` offline) | Max characters per chunk sent to Jev (sized for its 32k-token context; Ollama keeps 4k by default) |
 | `--output` | `jev-review/review_report_<date>_<time>.md` | Where the markdown report goes |
 | `--no-report` | off | Skip writing the markdown file |
 | `--verbose` | off | Print debug logging, including per-chunk Jev failures |
-| `--health` | off | Check the key and OpenRouter connectivity, then exit |
+| `--health` | off | Check the key and that the model servers are reachable, then exit |
 
 A few examples:
 
@@ -113,6 +143,9 @@ jev-review . --filter-only
 
 # Use a different reviewer model
 jev-review . --reviewer-model qwen/qwen3-coder
+
+# Review only what changed on this branch
+jev-review . --since main
 
 # Be more aggressive about flagging, Python only
 jev-review src --ext .py --jev-threshold 0.35

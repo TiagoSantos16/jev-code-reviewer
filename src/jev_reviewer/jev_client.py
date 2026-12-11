@@ -1,4 +1,6 @@
-"""Jev (TypeSafe System One) classifier client via the OpenRouter Decisions API.
+"""Jev (TypeSafe System One) classifier client.
+
+Talks to the OpenRouter Decisions API, or asks a local chat model the same questions.
 
 Jev does not return prose. Each answer is a typed object; for a `noul` question
 the yes-probability lives under the `"noul"` key (float 0..1). There is no
@@ -7,6 +9,7 @@ the yes-probability lives under the `"noul"` key (float 0..1). There is no
 
 from __future__ import annotations
 
+import json
 import logging
 from typing import Any
 
@@ -15,7 +18,7 @@ from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_ex
 
 from .config import Settings
 from .models import Chunk, JevVerdict
-from .prompts import CATEGORY_KEYS, compile_jev_questions
+from .prompts import CATEGORY_KEYS, LOCAL_FILTER_PROMPT, compile_jev_questions, describe_questions
 
 logger = logging.getLogger("jev_reviewer.jev")
 
@@ -47,6 +50,43 @@ async def _post(
     return response.json()
 
 
+async def _ask_local(
+    client: httpx.AsyncClient, settings: Settings, chunk: Chunk
+) -> dict[str, Any]:
+    """Ask a local chat model Jev's questions and shape its reply like Jev's answers."""
+    keys = ("needs_review", *CATEGORY_KEYS)
+    code = f"File: {chunk.file.rel_path}\n```{chunk.file.language}\n{chunk.text}\n```"
+    body = {
+        "model": settings.jev_model,
+        "temperature": 0,
+        "messages": [
+            {"role": "system", "content": LOCAL_FILTER_PROMPT},
+            {"role": "user", "content": f"{code}\n\nQuestions:\n{describe_questions()}"},
+        ],
+        "response_format": {
+            "type": "json_schema",
+            "json_schema": {
+                "name": "answers",
+                "schema": {
+                    "type": "object",
+                    "properties": {key: {"type": "boolean"} for key in keys},
+                    "required": list(keys),
+                },
+            },
+        },
+    }
+    response = await client.post(f"{settings.decisions_url}/chat/completions", json=body)
+    response.raise_for_status()
+    data = response.json()
+    answers = json.loads(data["choices"][0]["message"]["content"])
+    # Small models sometimes flag a category but not the overall question
+    answers["needs_review"] = any(answers.get(key) is True for key in keys)
+    return {
+        "answers": {key: {"noul": float(answers.get(key) is True)} for key in keys},
+        "usage": {"input_tokens": (data.get("usage") or {}).get("prompt_tokens", 0)},
+    }
+
+
 def _noul(answer: Any) -> float:
     """Read the yes-probability from a typed noul answer.
 
@@ -75,7 +115,10 @@ async def classify(
         "questions": compile_jev_questions(),
     }
     try:
-        data = await _post(client, settings, body)
+        if settings.local_jev:
+            data = await _ask_local(client, settings, chunk)
+        else:
+            data = await _post(client, settings, body)
         answers = data.get("answers", {}) or {}
         probability = _noul(answers.get("needs_review", {}))
         categories = {key: _noul(answers.get(key, {})) for key in CATEGORY_KEYS}

@@ -110,3 +110,25 @@ async def test_classify_fails_open_on_bad_usage():
         verdict = await classify(client, _chunk(), _settings())
 
     assert verdict.failed is True
+
+
+@respx.mock
+@pytest.mark.parametrize(
+    ("reply", "flagged"),
+    [
+        ('{"needs_review": false, "security": true}', True),
+        ('{"needs_review": false, "security": false}', False),
+    ],
+)
+async def test_local_filter_asks_a_chat_model(reply, flagged):
+    url = "http://127.0.0.1:11434/v1"
+    route = respx.post(f"{url}/chat/completions").mock(
+        return_value=httpx.Response(200, json={"choices": [{"message": {"content": reply}}]})
+    )
+    settings = _settings(api_key="", decisions_url=url, local_jev=True)
+    async with httpx.AsyncClient() as client:
+        verdict = await classify(client, _chunk(), settings)
+
+    assert route.called
+    assert verdict.needs_review is flagged
+    assert verdict.categories["security"] == float(flagged)
