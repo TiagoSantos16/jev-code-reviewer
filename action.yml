@@ -1,0 +1,83 @@
+name: jev-code-reviewer
+description: Review the files a pull request changes. Jev filters, a coder model reviews only what it flags.
+branding:
+  icon: filter
+  color: purple
+
+inputs:
+  openrouter-key:
+    description: OpenRouter API key. Store it as a repository secret.
+    required: true
+  base:
+    description: Git ref to diff against. Defaults to the pull request base.
+    required: false
+  path:
+    description: Directory to scan.
+    default: "."
+  reviewer-model:
+    description: Model for the review pass.
+    required: false
+  jev-threshold:
+    description: Flag threshold from 0 to 1.
+    required: false
+  comment:
+    description: Post the report as a pull request comment.
+    default: "true"
+  fail-on-findings:
+    description: Fail the job when the review reports anything.
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v6
+      with:
+        python-version: "3.12"
+
+    - name: Install jev-review
+      shell: bash
+      run: pip install --quiet "${{ github.action_path }}"
+
+    - name: Review changes
+      shell: bash
+      env:
+        JEV_REVIEWER_API_KEY: ${{ inputs.openrouter-key }}
+        BASE: ${{ inputs.base || github.event.pull_request.base.sha }}
+        REVIEWER_MODEL_INPUT: ${{ inputs.reviewer-model }}
+        THRESHOLD: ${{ inputs.jev-threshold }}
+        FAIL: ${{ inputs.fail-on-findings }}
+        SCAN_PATH: ${{ inputs.path }}
+      run: |
+        args=("$SCAN_PATH" --output "$RUNNER_TEMP/jev-review.md")
+        [ -n "$BASE" ] && args+=(--since "$BASE")
+        [ -n "$REVIEWER_MODEL_INPUT" ] && args+=(--reviewer-model "$REVIEWER_MODEL_INPUT")
+        [ -n "$THRESHOLD" ] && args+=(--jev-threshold "$THRESHOLD")
+        [ "$FAIL" = "true" ] && args+=(--fail-on-findings)
+
+        set +e
+        jev-review "${args[@]}"
+        echo "JEV_EXIT=$?" >> "$GITHUB_ENV"
+        exit 0
+
+    - name: Publish report
+      if: always()
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        PR: ${{ github.event.pull_request.number }}
+        COMMENT: ${{ inputs.comment }}
+      run: |
+        report="$RUNNER_TEMP/jev-review.md"
+        [ -f "$report" ] || exit 0
+        cat "$report" >> "$GITHUB_STEP_SUMMARY"
+        if [ "$COMMENT" = "true" ] && [ -n "$PR" ]; then
+          # GitHub caps comments at 65536 characters
+          head -c 60000 "$report" > "$report.comment"
+          gh pr comment "$PR" --edit-last --body-file "$report.comment" 2>/dev/null \
+            || gh pr comment "$PR" --body-file "$report.comment"
+        fi
+
+    - name: Set result
+      shell: bash
+      run: exit "${JEV_EXIT:-0}"

@@ -1,5 +1,7 @@
 # jev-code-reviewer
 
+[![CI](https://github.com/TiagoSantos16/jev-code-reviewer/actions/workflows/ci.yml/badge.svg)](https://github.com/TiagoSantos16/jev-code-reviewer/actions/workflows/ci.yml)
+
 A code reviewer that spreads the work across two models so you stop paying
 frontier prices to read files that were fine anyway. TypeSafe Jev, a fast decision
 model, scans every file and flags the risky ones. Only the flagged ones go to a
@@ -132,6 +134,7 @@ or `REVIEWER_MODEL`. Any OpenAI-compatible server works for both passes
 | `--chunk-chars` | `32000` (`8000` offline) | Max characters per chunk sent to Jev (sized for its 32k-token context; Ollama keeps 4k by default) |
 | `--output` | `jev-review/review_report_<date>_<time>.md` | Where the markdown report goes |
 | `--no-report` | off | Skip writing the markdown file |
+| `--fail-on-findings` | off | Exit with code 1 when the review reports anything |
 | `--verbose` | off | Print debug logging, including per-chunk Jev failures |
 | `--health` | off | Check the key and that the model servers are reachable, then exit |
 
@@ -150,6 +153,41 @@ jev-review . --since main
 # Be more aggressive about flagging, Python only
 jev-review src --ext .py --jev-threshold 0.35
 ```
+
+## Use it in GitHub Actions
+
+Add your OpenRouter key as a repository secret named `OPENROUTER_API_KEY`, then
+create `.github/workflows/jev-review.yml`:
+
+```yaml
+name: jev-review
+
+on: pull_request
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: TiagoSantos16/jev-code-reviewer@v1
+        with:
+          openrouter-key: ${{ secrets.OPENROUTER_API_KEY }}
+```
+
+Only the files the pull request changes are scanned. The report goes to the job
+summary and to a pull request comment, which is updated on each push instead of
+stacking up. Set `comment: false` to skip the comment, or `fail-on-findings: true`
+to block the merge when the review finds something. `reviewer-model`,
+`jev-threshold`, `path` and `base` work like the CLI flags.
+
+The CLI has the same switch for other CI systems: `--fail-on-findings` exits with
+code 1 when the review reports anything.
 
 ## Use it as an agent skill
 

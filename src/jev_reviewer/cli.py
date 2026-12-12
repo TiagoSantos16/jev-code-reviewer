@@ -84,6 +84,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--no-report", action="store_true", help="Skip writing the markdown report."
     )
+    parser.add_argument(
+        "--fail-on-findings",
+        action="store_true",
+        help="Exit with code 1 when the review reports anything (useful in CI).",
+    )
     parser.add_argument("--verbose", action="store_true", help="Enable debug logging.")
     parser.add_argument(
         "--health",
@@ -287,6 +292,8 @@ def main(argv: list[str] | None = None) -> int:
             os.makedirs(parent, exist_ok=True)
         write_markdown(report, output, settings.reviewer_model)
         console.print(f"\nReport written to [bold]{output}[/bold]")
+    if args.fail_on_findings and any(r.reportable for r in report.reviews):
+        return 1
     return 0
 
 

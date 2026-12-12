@@ -65,3 +65,31 @@ def test_auth_clear(monkeypatch, tmp_path):
 
 def test_auth_requires_argument():
     assert cli.auth_command([], _console()) == 2
+
+
+def _fake_report(reportable: bool):
+    from jev_reviewer.models import Chunk, FileInfo, ReviewResult, ScanReport
+
+    file = FileInfo(path="a.py", rel_path="a.py", language="py", content="x", size=1)
+    chunk = Chunk(file=file, index=1, total=1, text="x")
+    report = ScanReport(root=".", files_scanned=1)
+    report.reviews.append(
+        ReviewResult(
+            rel_path="a.py", chunk=chunk, categories={}, markdown="bug", reportable=reportable
+        )
+    )
+
+    async def fake_filter(*args, **kwargs):
+        return report
+
+    return fake_filter
+
+
+def test_fail_on_findings_exit_code(monkeypatch, tmp_path):
+    monkeypatch.setenv("JEV_REVIEWER_API_KEY", "sk-test")
+    monkeypatch.setattr(cli, "filter_pass", _fake_report(reportable=True))
+    assert cli.main([str(tmp_path), "--no-report", "--fail-on-findings"]) == 1
+    assert cli.main([str(tmp_path), "--no-report"]) == 0
+
+    monkeypatch.setattr(cli, "filter_pass", _fake_report(reportable=False))
+    assert cli.main([str(tmp_path), "--no-report", "--fail-on-findings"]) == 0
