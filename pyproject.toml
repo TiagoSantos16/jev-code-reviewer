@@ -4,14 +4,14 @@ build-backend = "hatchling.build"
 
 [project]
 name = "jev-code-reviewer"
-version = "1.0.0"
-description = "Ultra-low-cost, model-routing code reviewer: filter with TypeSafe Jev, deep-review only flagged files with a cheap coder model."
+version = "1.1.0"
+description = "Low-cost, model-routing code reviewer: filter with Jev, deep-review only flagged files with a cheap coder model. Runs on OpenRouter or fully offline."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "tiagosantos16" }]
-keywords = ["code-review", "llm", "openrouter", "jev", "typesafe", "model-routing"]
+keywords = ["code-review", "llm", "openrouter", "ollama", "jev", "typesafe", "model-routing"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: Console",

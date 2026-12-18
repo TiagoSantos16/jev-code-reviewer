@@ -1,0 +1,14 @@
+{
+  "name": "jev-code-reviewer",
+  "displayName": "Jev Code Reviewer",
+  "version": "1.1.0",
+  "description": "Two-model code review: Jev filters every file, a cheap coder model reviews only what it flags.",
+  "author": {
+    "name": "Tiago Santos",
+    "url": "https://github.com/TiagoSantos16"
+  },
+  "homepage": "https://github.com/TiagoSantos16/jev-code-reviewer",
+  "repository": "https://github.com/TiagoSantos16/jev-code-reviewer",
+  "license": "MIT",
+  "keywords": ["code-review", "jev", "openrouter", "ollama"]
+}

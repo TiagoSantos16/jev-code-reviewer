@@ -1,0 +1,15 @@
+{
+  "name": "jev-code-reviewer",
+  "description": "Jev Code Reviewer plugin",
+  "owner": {
+    "name": "Tiago Santos",
+    "url": "https://github.com/TiagoSantos16"
+  },
+  "plugins": [
+    {
+      "name": "jev-code-reviewer",
+      "source": "./",
+      "description": "Two-model code review: Jev filters every file, a cheap coder model reviews only what it flags."
+    }
+  ]
+}

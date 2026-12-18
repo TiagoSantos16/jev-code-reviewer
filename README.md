@@ -7,9 +7,36 @@ frontier prices to read files that were fine anyway. TypeSafe Jev, a fast decisi
 model, scans every file and flags the risky ones. Only the flagged ones go to a
 cheap coder model (Qwen 2.5 Coder) for the real review.
 
-It works two ways: as a command-line tool you run yourself ([install](#install),
-[run it](#run-it)) and as a skill your coding agent calls ([set it up as a
-skill](#use-it-as-an-agent-skill)).
+It runs in the cloud through OpenRouter for a fraction of a cent, or fully
+offline on your machine for free.
+
+## Quick start
+
+With an [OpenRouter](https://openrouter.ai) key:
+
+```bash
+pip install jev-code-reviewer
+jev-review auth sk-or-...
+jev-review .
+```
+
+Offline, with [Ollama](https://ollama.com) installed and running:
+
+```bash
+pip install jev-code-reviewer
+jev-review . --local
+```
+
+The first offline run pulls both models into Ollama (about 7 GB). After that it
+just runs.
+
+It also comes as:
+
+| Form | Setup |
+| --- | --- |
+| Claude Code plugin | `/plugin marketplace add TiagoSantos16/jev-code-reviewer`, then `/plugin install jev-code-reviewer@jev-code-reviewer` |
+| Skill for Cursor, Copilot, Codex and others | `npx skills add tiagosantos16/jev-code-reviewer` |
+| GitHub Action | [a short workflow file](#use-it-in-github-actions) |
 
 ## Why I built this
 
@@ -24,11 +51,12 @@ review quality holds up.
 
 ## Install
 
-Until the package is on PyPI, install it straight from GitHub:
-
 ```bash
-pip install git+https://github.com/TiagoSantos16/jev-code-reviewer.git
+pip install jev-code-reviewer
 ```
+
+If pip fails with an SSL error (some antivirus tools intercept HTTPS), upgrade
+it first with `python -m pip install --upgrade pip`.
 
 From source:
 
@@ -37,8 +65,6 @@ git clone https://github.com/tiagosantos16/jev-code-reviewer
 cd jev-code-reviewer
 pip install -e .
 ```
-
-Once it lands on PyPI, the command becomes `pip install jev-code-reviewer`.
 
 ## Set up the key
 
@@ -100,7 +126,7 @@ bigger one only sees what it flags.
 Install Ollama, then:
 
 ```bash
-pip install git+https://github.com/TiagoSantos16/jev-code-reviewer.git
+pip install jev-code-reviewer
 jev-review . --local
 ```
 
@@ -191,8 +217,17 @@ code 1 when the review reports anything.
 
 ## Use it as an agent skill
 
-`SKILL.md` tells coding agents to run this CLI instead of loading your whole repo
-into context:
+The skill in `skills/jev-code-reviewer/SKILL.md` tells coding agents to run this
+CLI instead of loading your whole repo into context.
+
+In Claude Code, install it as a plugin:
+
+```
+/plugin marketplace add TiagoSantos16/jev-code-reviewer
+/plugin install jev-code-reviewer@jev-code-reviewer
+```
+
+For Cursor, Copilot, Codex and other agents that read `SKILL.md`:
 
 ```bash
 npx skills add tiagosantos16/jev-code-reviewer
