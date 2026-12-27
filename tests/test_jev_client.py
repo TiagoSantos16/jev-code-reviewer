@@ -112,23 +112,31 @@ async def test_classify_fails_open_on_bad_usage():
     assert verdict.failed is True
 
 
+RISK = '{"line": 3, "category": "security", "code": "x = 1", "why": "runs input"}'
+
+
 @respx.mock
 @pytest.mark.parametrize(
-    ("reply", "flagged"),
+    ("reply", "finish", "flagged"),
     [
-        ('{"needs_review": false, "security": true}', True),
-        ('{"needs_review": false, "security": false}', False),
+        (f'{{"risks": [{RISK}], "needs_review": false, "security": false}}', "stop", True),
+        ('{"risks": [], "needs_review": true, "security": true}', "stop", False),
+        ('{"risks": [', "length", True),
     ],
 )
-async def test_local_filter_asks_a_chat_model(reply, flagged):
+async def test_local_filter_flags_listed_risks(reply, finish, flagged):
     url = "http://127.0.0.1:11434/v1"
+    choice = {"message": {"content": reply}, "finish_reason": finish}
     route = respx.post(f"{url}/chat/completions").mock(
-        return_value=httpx.Response(200, json={"choices": [{"message": {"content": reply}}]})
+        return_value=httpx.Response(200, json={"choices": [choice]})
     )
     settings = _settings(api_key="", decisions_url=url, local_jev=True)
     async with httpx.AsyncClient() as client:
         verdict = await classify(client, _chunk(), settings)
 
-    assert route.called
-    assert verdict.needs_review is flagged
-    assert verdict.categories["security"] == float(flagged)
+    # A cut-off answer fails open, and the pipeline then sends the chunk to review
+    assert (verdict.needs_review or verdict.failed) is flagged
+    assert "1 | x = 1" in route.calls[0].request.content.decode()
+    if verdict.needs_review:
+        # The quoted code is on line 1, whatever line the model gave
+        assert verdict.hints == ["L1 security: runs input"]

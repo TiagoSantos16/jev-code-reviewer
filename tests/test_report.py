@@ -102,3 +102,14 @@ def test_reportable_considerations_are_shown(tmp_path):
     assert "### a.py" in text
     assert "verify the timeout" in text
 
+
+
+def test_local_runs_do_not_mention_jev(tmp_path):
+    report = ScanReport(root=".", files_scanned=1, local_filter=True)
+
+    out = tmp_path / "report.md"
+    write_markdown(report, str(out))
+    text = out.read_text(encoding="utf-8")
+
+    assert "Files flagged by the local filter: 0" in text
+    assert "Jev" not in text

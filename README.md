@@ -27,7 +27,7 @@ pip install jev-code-reviewer
 jev-review . --local
 ```
 
-The first offline run pulls both models into Ollama (about 7 GB). After that it
+The first offline run pulls the model into Ollama (about 5 GB). After that it
 just runs.
 
 It also comes as:
@@ -118,10 +118,11 @@ lands in `jev-review/review_report_<date>_<time>.md`.
 ## Run it offline
 
 Both passes can run on your machine through [Ollama](https://ollama.com), with
-no key and no bill. Jev itself is cloud only, so offline the filter is
-`qwen2.5-coder:3b`, asked the same questions Jev gets, and the review pass uses
-`qwen2.5-coder:7b`. The small model is fast enough to read every file, and the
-bigger one only sees what it flags.
+no key and no bill. Jev itself is cloud only, so offline both passes use
+`qwen2.5-coder:7b`. As the filter it lists the concrete risks it sees in each
+file, quoting the code, and only files with at least one go on to the full
+review. I tried the 3b first, since it's faster, but it either let everything
+through or flagged everything.
 
 Install Ollama, then:
 
@@ -130,9 +131,8 @@ pip install jev-code-reviewer
 jev-review . --local
 ```
 
-That's it. The first run pulls both models into Ollama (about 7 GB), so give it
-a few minutes. On my 16 GB laptop with a 6 GB GPU, eight small files took about
-four minutes end to end. Without a GPU, Ollama runs on the CPU, just slower.
+That's it. The first run pulls the model into Ollama (about 5 GB), so give it
+a few minutes. Without a GPU, Ollama runs on the CPU, just slower.
 
 `--local-jev` runs only the filter locally and still sends flagged chunks to
 OpenRouter. That keeps the review quality of a bigger model while the filter,
@@ -151,7 +151,7 @@ or `REVIEWER_MODEL`. Any OpenAI-compatible server works for both passes
 | `--reviewer-model` | `qwen/qwen-2.5-coder-32b-instruct` (`qwen2.5-coder:7b` offline) | Swap in any OpenRouter chat model for the review pass |
 | `--local` | off | Run both passes through Ollama, no key needed |
 | `--local-jev` | off | Run only the Jev filter locally |
-| `--jev-model` | `typesafe/jev-1.13` (`qwen2.5-coder:3b` offline) | Jev version. Use `typesafe/jev-latest` to track the newest release. |
+| `--jev-model` | `typesafe/jev-1.13` (`qwen2.5-coder:7b` offline) | Jev version. Use `typesafe/jev-latest` to track the newest release. |
 | `--since` | none | Only scan files changed since a git ref, including uncommitted and new files |
 | `--ext` | built-in allowlist | Comma-separated extensions to scan |
 | `--include` / `--exclude` | none | Globs to include or exclude (repeatable) |

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 from fnmatch import fnmatch
 
@@ -61,10 +62,14 @@ EXTENSIONS = {
     ".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".hxx", ".m", ".mm",
     ".sql", ".sh", ".bash", ".zsh", ".ps1", ".bat", ".pl", ".lua", ".r",
     ".html", ".htm", ".css", ".scss", ".sass", ".less",
+    ".jinja", ".jinja2", ".j2", ".twig", ".erb", ".ejs", ".hbs", ".njk", ".liquid",
     ".json", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".env", ".tf", ".proto", ".graphql",
 }
 
 _BINARY_SNIFF_BYTES = 8192
+
+# Bundled libraries open with a "/*! Name v1.2.3" banner
+_BUNDLE_BANNER = re.compile(r"^\s*/\*!.{0,300}?\bv?\d+\.\d+", re.DOTALL)
 
 
 def _load_gitignore(root: str) -> pathspec.PathSpec:
@@ -74,6 +79,12 @@ def _load_gitignore(root: str) -> pathspec.PathSpec:
         with open(gitignore, encoding="utf-8", errors="replace") as handle:
             patterns = handle.read().splitlines()
     return pathspec.GitIgnoreSpec.from_lines(patterns)
+
+
+def _is_bundled(content: str) -> bool:
+    """Bundled or minified code: a library banner, or very long lines."""
+    lines = content.splitlines() or [""]
+    return bool(_BUNDLE_BANNER.match(content)) or len(content) / len(lines) > 300
 
 
 def _is_binary(path: str) -> bool:
@@ -143,6 +154,10 @@ def discover(
                     content = handle.read()
             except OSError:
                 skipped.append(f"{rel_path} (unreadable)")
+                continue
+
+            if ext in (".js", ".css") and _is_bundled(content):
+                skipped.append(f"{rel_path} (bundled library)")
                 continue
 
             files.append(

@@ -20,10 +20,18 @@ class Chunk:
     index: int
     total: int
     text: str
+    start_line: int = 1
 
     @property
     def part(self) -> str:
         return f"{self.index}/{self.total}"
+
+    @property
+    def body(self) -> str:
+        """The chunk text without its ``# chunk i/n`` header."""
+        if self.text.startswith(f"# chunk {self.part} of "):
+            return self.text.split("\n", 1)[1]
+        return self.text
 
 
 @dataclass
@@ -33,6 +41,7 @@ class JevVerdict:
     needs_review: bool
     probability: float
     categories: dict[str, float] = field(default_factory=dict)
+    hints: list[str] = field(default_factory=list)
     cost: float = 0.0
     input_tokens: int = 0
     failed: bool = False
@@ -50,6 +59,7 @@ class ReviewResult:
 @dataclass
 class ScanReport:
     root: str
+    local_filter: bool = False
     files_scanned: int = 0
     chunks_scanned: int = 0
     files_flagged: int = 0

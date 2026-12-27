@@ -50,3 +50,12 @@ def test_single_oversized_line_is_hard_split():
 def test_max_chars_must_be_positive():
     with pytest.raises(ValueError):
         chunk_file(_file("x = 1\n"), max_chars=0)
+
+
+def test_chunks_know_their_first_line():
+    content = "".join(f"line {i}\n" for i in range(1, 101))
+    chunks = chunk_file(_file(content), max_chars=80)
+
+    for chunk in chunks:
+        first = chunk.body.splitlines()[0]
+        assert first == f"line {chunk.start_line}"

@@ -78,3 +78,20 @@ def test_changed_files_bad_ref(tmp_path):
     _git(tmp_path, "init", "-q")
     with pytest.raises(ValueError):
         changed_files(str(tmp_path), "nope")
+
+
+def test_discover_scans_templates_and_skips_bundled_libraries(tmp_path):
+    root = str(tmp_path)
+    _write(os.path.join(root, "templates", "page.jinja2"), "{{ name|safe }}\n")
+    _write(
+        os.path.join(root, "static", "materialize.js"),
+        "/*!\n * Materialize v1.0.0 (http://materializecss.com)\n */\nvar M = {};\n",
+    )
+    _write(os.path.join(root, "static", "app.js"), "/*! keep me */\nconst a = 1;\n")
+    _write(os.path.join(root, "static", "loader.js"), "var a=1;" * 100 + "\n")
+
+    files, skipped = discover(root)
+
+    assert {f.rel_path for f in files} == {"static/app.js", "templates/page.jinja2"}
+    assert "static/materialize.js (bundled library)" in skipped
+    assert "static/loader.js (bundled library)" in skipped

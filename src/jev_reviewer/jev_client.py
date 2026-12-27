@@ -16,9 +16,16 @@ from typing import Any
 import httpx
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
 
+from .chunker import numbered
 from .config import Settings
 from .models import Chunk, JevVerdict
-from .prompts import CATEGORY_KEYS, LOCAL_FILTER_PROMPT, compile_jev_questions, describe_questions
+from .prompts import (
+    CATEGORY_KEYS,
+    LOCAL_FILTER_ASK,
+    LOCAL_FILTER_PROMPT,
+    LOCAL_FILTER_SCHEMA,
+    compile_jev_questions,
+)
 
 logger = logging.getLogger("jev_reviewer.jev")
 
@@ -50,39 +57,51 @@ async def _post(
     return response.json()
 
 
+def _hint(chunk: Chunk, risk: dict[str, Any]) -> str:
+    """Describe a listed risk, with the line where its quoted code really is."""
+    text = f"{risk.get('category')}: {risk.get('why')}"
+    # Small models often get the line number wrong but quote the code right
+    code = str(risk.get("code") or "").strip().splitlines()
+    quoted = code[0].strip() if code else ""
+    if quoted:
+        for number, line in enumerate(chunk.body.splitlines(), start=chunk.start_line):
+            if quoted in line:
+                return f"L{number} {text}"
+    return text
+
+
 async def _ask_local(
     client: httpx.AsyncClient, settings: Settings, chunk: Chunk
 ) -> dict[str, Any]:
-    """Ask a local chat model Jev's questions and shape its reply like Jev's answers."""
-    keys = ("needs_review", *CATEGORY_KEYS)
-    code = f"File: {chunk.file.rel_path}\n```{chunk.file.language}\n{chunk.text}\n```"
+    """Ask a local chat model for concrete risks and shape the reply like Jev's answers."""
+    code = f"File: {chunk.file.rel_path}\n```{chunk.file.language}\n{numbered(chunk)}\n```"
     body = {
         "model": settings.jev_model,
         "temperature": 0,
+        "max_tokens": 900,
         "messages": [
             {"role": "system", "content": LOCAL_FILTER_PROMPT},
-            {"role": "user", "content": f"{code}\n\nQuestions:\n{describe_questions()}"},
+            {"role": "user", "content": f"{code}\n\n{LOCAL_FILTER_ASK}"},
         ],
         "response_format": {
             "type": "json_schema",
-            "json_schema": {
-                "name": "answers",
-                "schema": {
-                    "type": "object",
-                    "properties": {key: {"type": "boolean"} for key in keys},
-                    "required": list(keys),
-                },
-            },
+            "json_schema": {"name": "risks", "schema": LOCAL_FILTER_SCHEMA},
         },
     }
     response = await client.post(f"{settings.decisions_url}/chat/completions", json=body)
     response.raise_for_status()
     data = response.json()
-    answers = json.loads(data["choices"][0]["message"]["content"])
-    # Small models sometimes flag a category but not the overall question
-    answers["needs_review"] = any(answers.get(key) is True for key in keys)
+    choice = data["choices"][0]
+    if choice.get("finish_reason") == "length":
+        raise JevError("local filter answer was cut off")
+    risks = json.loads(choice["message"]["content"]).get("risks") or []
+    # The booleans are less reliable than the listed risks, so only the risks decide
+    flagged = {risk.get("category") for risk in risks}
+    answers = {key: {"noul": float(key in flagged)} for key in CATEGORY_KEYS}
+    answers["needs_review"] = {"noul": float(bool(risks))}
     return {
-        "answers": {key: {"noul": float(answers.get(key) is True)} for key in keys},
+        "answers": answers,
+        "hints": [_hint(chunk, risk) for risk in risks],
         "usage": {"input_tokens": (data.get("usage") or {}).get("prompt_tokens", 0)},
     }
 
@@ -142,6 +161,7 @@ async def classify(
         needs_review=probability >= settings.jev_threshold,
         probability=probability,
         categories=categories,
+        hints=data.get("hints", []),
         cost=cost,
         input_tokens=input_tokens,
     )

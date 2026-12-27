@@ -45,7 +45,9 @@ async def filter_pass(
     for file in files:
         chunks.extend(chunk_file(file, settings.chunk_chars))
 
-    report = ScanReport(root=root, files_scanned=len(files), skipped=skipped)
+    report = ScanReport(
+        root=root, files_scanned=len(files), skipped=skipped, local_filter=settings.local_jev
+    )
     verdicts = await _classify_all(chunks, settings)
 
     for verdict in verdicts:

@@ -13,13 +13,13 @@ QWEN_SYSTEM_PROMPT = (
     "You are a staff-level code reviewer. You are reviewing one chunk of a file that "
     "a cheap classifier flagged. The flag is a hint, not a verdict, and you only see "
     "this chunk, not the rest of the project.\n\n"
-    "If there is genuinely nothing to report, reply with exactly `NOTHING_TO_REPORT` "
-    "on the first line and nothing else.\n\n"
-    "Otherwise, output markdown with the sections that apply: **Bugs** (severity and "
+    "Output markdown with the sections that apply: **Bugs** (severity and "
     "line references), **Security**, **Performance**, **Robustness**, **Refactor "
     "suggestions**, and **Considerations** for things worth verifying that are not "
-    "confirmed bugs. Cite the exact code for every point and name the input or state "
-    "that triggers it.\n\n"
+    "confirmed bugs. Write each point as a bullet that starts with its line, like "
+    "`L42` or `L42-L48`, using the numbers shown before the code. Cite the exact code "
+    "for every point and name the input or state that triggers it. Mention each "
+    "problem once, in the section that fits it best.\n\n"
     "Rules:\n"
     "- Verify every claim against the actual code. Never invent issues. If a section "
     "does not apply, omit it.\n"
@@ -27,7 +27,9 @@ QWEN_SYSTEM_PROMPT = (
     "unless their absence causes a stated bug.\n"
     "- Anything that depends on code you cannot see goes under Considerations as a "
     "question, never asserted.\n"
-    "- Be concise; no praise, no restating the whole chunk."
+    "- Be concise; no praise, no restating the whole chunk.\n"
+    "- Only if every point the classifier raised is wrong and you find nothing else, "
+    "reply with exactly `NOTHING_TO_REPORT`."
 )
 
 CATEGORY_DEFINITIONS: dict[str, str] = {
@@ -132,17 +134,39 @@ CATEGORY_KEYS = ("security", "performance", "robustness", "architecture")
 
 
 LOCAL_FILTER_PROMPT = (
-    "You screen code before a deeper review. Read the code, then answer every question "
-    "with true or false in JSON. Flag tangible risks only, never style."
+    "You screen code before a deeper review. List only concrete risks you can point to "
+    "in this code: SQL built by string formatting, eval or exec on input, hardcoded "
+    "passwords or keys, weak hashing such as md5 or sha1 for passwords, disabled CSRF, "
+    "autoescape off, debug mode on, insecure cookies, swallowed exceptions, missing auth "
+    "on state-changing routes, unbounded loops or N+1 queries. Parameterized queries, "
+    "constants, type definitions and plain helpers are safe. An empty list is the normal "
+    "answer for most files."
 )
 
+LOCAL_FILTER_ASK = (
+    "Each line starts with its line number, which is not part of the code. List the "
+    "concrete risks, quoting the exact risky code, then answer the booleans."
+)
 
-def describe_questions() -> str:
-    """Jev's questions as plain text, for a chat model standing in as the filter."""
-    lines = []
-    for name, question in compile_jev_questions().items():
-        criteria = question["criteria"]["true"]
-        if isinstance(criteria, list):
-            criteria = " ".join(criteria)
-        lines.append(f"- {name}: {question['instructions']} True when: {criteria}")
-    return "\n".join(lines)
+# Asking for the risks before the booleans is what makes small models read the code
+LOCAL_FILTER_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "risks": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "line": {"type": "integer"},
+                    "category": {"type": "string", "enum": list(CATEGORY_KEYS)},
+                    "code": {"type": "string"},
+                    "why": {"type": "string"},
+                },
+                "required": ["line", "category", "code", "why"],
+            },
+        },
+        **{key: {"type": "boolean"} for key in ("needs_review", *CATEGORY_KEYS)},
+    },
+    "required": ["risks", "needs_review", *CATEGORY_KEYS],
+}

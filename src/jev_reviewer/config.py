@@ -16,7 +16,7 @@ DEFAULT_OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 
 # Local mode: both passes on any OpenAI-compatible server (Ollama, llama.cpp, LM Studio)
 LOCAL_URL = "http://127.0.0.1:11434/v1"
-LOCAL_JEV_MODEL = "qwen2.5-coder:3b"
+LOCAL_JEV_MODEL = "qwen2.5-coder:7b"
 LOCAL_REVIEWER_MODEL = "qwen2.5-coder:7b"
 # Ollama gives most machines a 4k token context, so local chunks stay small
 LOCAL_CHUNK_CHARS = 8000

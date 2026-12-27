@@ -29,17 +29,23 @@ def _reviewer_cost(report: ScanReport, reviewer_model: str) -> float | None:
     return report.reviewer_input_tokens * price[0] + report.reviewer_output_tokens * price[1]
 
 
+def _names(report: ScanReport) -> tuple[str, str]:
+    """How to call the filter pass: by Jev's name, or as a local filter."""
+    return ("the local filter", "Filter") if report.local_filter else ("Jev", "Jev")
+
+
 def render(
     report: ScanReport, console: Console | None = None, reviewer_model: str = ""
 ) -> None:
     console = console or Console()
+    flagged_by, name = _names(report)
 
     summary = Table(title="jev-review summary", show_header=False, box=None)
     summary.add_column(style="bold cyan")
     summary.add_column()
     summary.add_row("Files scanned", str(report.files_scanned))
     summary.add_row("Chunks scanned", str(report.chunks_scanned))
-    summary.add_row("Files flagged by Jev", f"[yellow]{report.files_flagged}[/yellow]")
+    summary.add_row(f"Files flagged by {flagged_by}", f"[yellow]{report.files_flagged}[/yellow]")
     flagged_for_label = any(v.needs_review for v in report.verdicts)
     chunks_label = (
         "Chunks flagged (would review)"
@@ -48,8 +54,8 @@ def render(
     )
     summary.add_row(chunks_label, str(report.chunks_flagged))
     summary.add_row("Estimated tokens saved", f"[green]{report.tokens_saved:,}[/green]")
-    summary.add_row("Jev input tokens", f"{report.jev_input_tokens:,}")
-    summary.add_row("Jev cost", f"${report.jev_cost:.6f}")
+    summary.add_row(f"{name} input tokens", f"{report.jev_input_tokens:,}")
+    summary.add_row(f"{name} cost", f"${report.jev_cost:.6f}")
 
     avoided = _cost_avoided(report, reviewer_model)
     if avoided is not None:
@@ -63,7 +69,7 @@ def render(
         "Reviewer tokens (in/out)",
         f"{report.reviewer_input_tokens:,} / {report.reviewer_output_tokens:,}",
     )
-    summary.add_row("Jev time", f"{report.jev_seconds:.1f}s")
+    summary.add_row(f"{name} time", f"{report.jev_seconds:.1f}s")
     if report.review_seconds:
         summary.add_row("Review time", f"{report.review_seconds:.1f}s")
     summary.add_row("Total time", f"{report.total_seconds:.1f}s")
@@ -108,6 +114,7 @@ def render(
 
 
 def write_markdown(report: ScanReport, path: str, reviewer_model: str = "") -> None:
+    flagged_by, name = _names(report)
     lines: list[str] = [
         "# Code Review Report",
         "",
@@ -120,11 +127,11 @@ def write_markdown(report: ScanReport, path: str, reviewer_model: str = "") -> N
         "",
         f"- Files scanned: {report.files_scanned}",
         f"- Chunks scanned: {report.chunks_scanned}",
-        f"- Files flagged by Jev: {report.files_flagged}",
+        f"- Files flagged by {flagged_by}: {report.files_flagged}",
         f"- Chunks sent to reviewer: {report.chunks_flagged}",
         f"- Estimated tokens saved: {report.tokens_saved:,}",
-        f"- Jev input tokens: {report.jev_input_tokens:,}",
-        f"- Jev cost: ${report.jev_cost:.6f}",
+        f"- {name} input tokens: {report.jev_input_tokens:,}",
+        f"- {name} cost: ${report.jev_cost:.6f}",
     ]
 
     avoided = _cost_avoided(report, reviewer_model)
@@ -140,7 +147,7 @@ def write_markdown(report: ScanReport, path: str, reviewer_model: str = "") -> N
     lines += [
         f"- Reviewer tokens (in/out): {report.reviewer_input_tokens:,} / "
         f"{report.reviewer_output_tokens:,}",
-        f"- Jev time: {report.jev_seconds:.1f}s",
+        f"- {name} time: {report.jev_seconds:.1f}s",
         f"- Review time: {report.review_seconds:.1f}s",
         f"- Total time: {report.total_seconds:.1f}s",
         "",
