@@ -161,6 +161,7 @@ or `REVIEWER_MODEL`. Any OpenAI-compatible server works for both passes
 | `--output` | `jev-review/review_report_<date>_<time>.md` | Where the markdown report goes |
 | `--no-report` | off | Skip writing the markdown file |
 | `--fail-on-findings` | off | Exit with code 1 when the review reports anything |
+| `--sarif` | none | Also write the findings as a SARIF file, for GitHub code scanning or your editor |
 | `--verbose` | off | Print debug logging, including per-chunk Jev failures |
 | `--health` | off | Check the key and that the model servers are reachable, then exit |
 
@@ -193,6 +194,7 @@ on: pull_request
 permissions:
   contents: read
   pull-requests: write
+  security-events: write
 
 jobs:
   review:
@@ -211,6 +213,12 @@ summary and to a pull request comment, which is updated on each push instead of
 stacking up. Set `comment: false` to skip the comment, or `fail-on-findings: true`
 to block the merge when the review finds something. `reviewer-model`,
 `jev-threshold`, `path` and `base` work like the CLI flags.
+
+Each finding is also uploaded to code scanning, so it shows up right on the
+changed line in the pull request and stays in the Security tab. That needs the
+`security-events: write` permission above, and on private repos GitHub only
+allows it with Advanced Security. Without it the upload is skipped and
+everything else still runs. Set `code-scanning: false` to turn it off.
 
 The CLI has the same switch for other CI systems: `--fail-on-findings` exits with
 code 1 when the review reports anything.

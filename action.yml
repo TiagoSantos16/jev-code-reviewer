@@ -26,6 +26,9 @@ inputs:
   fail-on-findings:
     description: Fail the job when the review reports anything.
     default: "false"
+  code-scanning:
+    description: Upload findings to code scanning, so they show on the changed lines. Needs security-events write.
+    default: "true"
 
 runs:
   using: composite
@@ -48,7 +51,7 @@ runs:
         FAIL: ${{ inputs.fail-on-findings }}
         SCAN_PATH: ${{ inputs.path }}
       run: |
-        args=("$SCAN_PATH" --output "$RUNNER_TEMP/jev-review.md")
+        args=("$SCAN_PATH" --output "$RUNNER_TEMP/jev-review.md" --sarif "$RUNNER_TEMP/jev-review.sarif")
         [ -n "$BASE" ] && args+=(--since "$BASE")
         [ -n "$REVIEWER_MODEL_INPUT" ] && args+=(--reviewer-model "$REVIEWER_MODEL_INPUT")
         [ -n "$THRESHOLD" ] && args+=(--jev-threshold "$THRESHOLD")
@@ -77,6 +80,14 @@ runs:
           gh pr comment "$PR" --edit-last --body-file "$report.comment" 2>/dev/null \
             || gh pr comment "$PR" --body-file "$report.comment"
         fi
+
+    - name: Upload to code scanning
+      if: always() && inputs.code-scanning == 'true'
+      continue-on-error: true
+      uses: github/codeql-action/upload-sarif@v4
+      with:
+        sarif_file: ${{ runner.temp }}/jev-review.sarif
+        category: jev-review
 
     - name: Set result
       shell: bash

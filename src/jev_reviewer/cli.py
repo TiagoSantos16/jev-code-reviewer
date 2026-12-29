@@ -18,6 +18,7 @@ from .ingest import changed_files
 from .local import LocalSetupError, pull_model
 from .pipeline import filter_pass, review_pass
 from .report import render, write_markdown
+from .sarif import write_sarif
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -83,6 +84,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--no-report", action="store_true", help="Skip writing the markdown report."
+    )
+    parser.add_argument(
+        "--sarif",
+        metavar="PATH",
+        help="Also write the findings as SARIF, for GitHub code scanning and editors.",
     )
     parser.add_argument(
         "--fail-on-findings",
@@ -292,6 +298,9 @@ def main(argv: list[str] | None = None) -> int:
             os.makedirs(parent, exist_ok=True)
         write_markdown(report, output, settings.reviewer_model)
         console.print(f"\nReport written to [bold]{output}[/bold]")
+    if args.sarif:
+        count = write_sarif(report, args.sarif)
+        console.print(f"SARIF with {count} findings written to [bold]{args.sarif}[/bold]")
     if args.fail_on_findings and any(r.reportable for r in report.reviews):
         return 1
     return 0

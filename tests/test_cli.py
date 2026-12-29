@@ -93,3 +93,12 @@ def test_fail_on_findings_exit_code(monkeypatch, tmp_path):
 
     monkeypatch.setattr(cli, "filter_pass", _fake_report(reportable=False))
     assert cli.main([str(tmp_path), "--no-report", "--fail-on-findings"]) == 0
+
+
+def test_sarif_flag_writes_file(monkeypatch, tmp_path):
+    monkeypatch.setenv("JEV_REVIEWER_API_KEY", "sk-test")
+    monkeypatch.setattr(cli, "filter_pass", _fake_report(reportable=True))
+    out = tmp_path / "out.sarif"
+
+    assert cli.main([str(tmp_path), "--no-report", "--sarif", str(out)]) == 0
+    assert '"version": "2.1.0"' in out.read_text(encoding="utf-8")
