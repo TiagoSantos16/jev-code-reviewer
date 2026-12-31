@@ -134,6 +134,28 @@ jev-review . --local
 That's it. The first run pulls the model into Ollama (about 5 GB), so give it
 a few minutes. Without a GPU, Ollama runs on the CPU, just slower.
 
+### How well it does offline
+
+I ran it on four public repos on my laptop (16 GB of RAM, an RTX 4050 with 6 GB):
+
+| Repo | Files scanned | Sent to review | Time |
+| --- | --- | --- | --- |
+| [requests](https://github.com/psf/requests) (`src`) | 19 | 0 | about 7 min |
+| [flask](https://github.com/pallets/flask) (`src/flask`) | 24 | 1 | about 11 min |
+| [dvpwa](https://github.com/anxolerd/dvpwa), vulnerable on purpose | 37 | 9 | about 8 min |
+| [Vulnerable-Flask-App](https://github.com/we45/Vulnerable-Flask-App) | 10 | 3 | about 10 min |
+
+About 86% of the files never reached the review pass. In dvpwa it found real
+problems in 7 of the 9 vulnerable files. In Vulnerable-Flask-App it got 4 of the
+11 known issues (SQL injection, MD5 passwords, an unsafe `yaml.load` and a
+template injection) and missed the hardcoded keys, the XXE and the broken access
+checks. Across all four repos, 16 of its 27 findings were worth reading, and 22
+pointed at the right line, give or take one.
+
+I tuned the prompts on files from those two vulnerable apps, so expect it to do a
+bit worse on your code, and the numbers move a little between runs. Offline mode
+is a quick first pass, not a security audit.
+
 `--local-jev` runs only the filter locally and still sends flagged chunks to
 OpenRouter. That keeps the review quality of a bigger model while the filter,
 which reads every file, costs nothing.
@@ -261,8 +283,8 @@ npx skills add tiagosantos16/jev-code-reviewer
 
 ## Caveats
 
-Jev runs only on OpenRouter, so there's no way to self-host it or point this at
-another provider and have the filter pass work. Pin `typesafe/jev-1.13` if you
+Jev runs only on OpenRouter, so there's no way to self-host it. Offline mode
+swaps in a local model instead, which is slower and misses more. Pin `typesafe/jev-1.13` if you
 care about stable thresholds, since the probabilities can shift between releases.
 
 The "estimated cost avoided" line is calculated from the saved input tokens at the

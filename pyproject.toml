@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "jev-code-reviewer"
-version = "1.1.0"
+version = "1.2.0"
 description = "Low-cost, model-routing code reviewer: filter with Jev, deep-review only flagged files with a cheap coder model. Runs on OpenRouter or fully offline."
 readme = "README.md"
 requires-python = ">=3.10"
