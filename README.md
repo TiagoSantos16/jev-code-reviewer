@@ -45,9 +45,10 @@ keep LLM bills down. The idea is simple: let a strict classifier filter the nois
 for a fraction of a cent, then wake up the expensive model only when there's a
 real problem.
 
-Roughly 90% of files never reach the reviewer. The filter catches them at the
-cheap stage, so those are the tokens you stop paying for. Your bill drops and the
-review quality holds up.
+On ordinary code most files never reach the reviewer. In requests and flask, Jev
+passed 6 of 43 files on, so about 86% were filtered out at the cheap stage, and
+those are the tokens you stop paying for. Reviewing all four repos from the
+[benchmark](#benchmark) cost $0.07 in total.
 
 ## Install
 
@@ -114,6 +115,24 @@ many tokens you saved, what Jev cost, what the review cost, and the Qwen review
 for flagged files that had findings or considerations (clean chunks are omitted).
 Jev finishes first and prints its timing, then the review pass runs. Everything
 lands in `jev-review/review_report_<date>_<time>.md`.
+
+## Benchmark
+
+Default settings, Jev plus `qwen/qwen-2.5-coder-32b-instruct`, on four public repos:
+
+| Repo | Files scanned | Sent to review | Time | Cost |
+| --- | --- | --- | --- | --- |
+| [requests](https://github.com/psf/requests) (`src`) | 19 | 4 | 22s | $0.028 |
+| [flask](https://github.com/pallets/flask) (`src/flask`) | 24 | 2 | 12s | $0.016 |
+| [dvpwa](https://github.com/anxolerd/dvpwa), vulnerable on purpose | 37 | 19 | 28s | $0.019 |
+| [Vulnerable-Flask-App](https://github.com/we45/Vulnerable-Flask-App) | 10 | 6 | 21s | $0.008 |
+
+In the two libraries 37 of 43 files stopped at Jev. The vulnerable apps are full
+of holes on purpose, so much more of them went through. There the review caught
+8 of dvpwa's 9 vulnerable files and 7 of the 11 known issues in
+Vulnerable-Flask-App, including the SQL injection, MD5 passwords, hardcoded keys,
+the unsafe `yaml.load` and the XXE. Expect a fair number of smaller notes around
+the real findings too.
 
 ## Run it offline
 
@@ -284,8 +303,9 @@ npx skills add tiagosantos16/jev-code-reviewer
 ## Caveats
 
 Jev runs only on OpenRouter, so there's no way to self-host it. Offline mode
-swaps in a local model instead, which is slower and misses more. Pin `typesafe/jev-1.13` if you
-care about stable thresholds, since the probabilities can shift between releases.
+swaps in a local model instead, which is slower and misses more. Pin
+`typesafe/jev-1.13` if you care about stable thresholds, since the probabilities
+can shift between releases.
 
 The "estimated cost avoided" line is calculated from the saved input tokens at the
 default Qwen price. If you pass a different `--reviewer-model`, that line only
